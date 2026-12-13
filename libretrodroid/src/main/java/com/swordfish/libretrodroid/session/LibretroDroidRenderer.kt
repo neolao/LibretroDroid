@@ -21,6 +21,7 @@ import kotlin.time.Duration
 internal class LibretroDroidRenderer(
     glesVersion: SessionConfig.GlesVersion,
     private val callbacks: LibretroDroid.NativeCallbacks,
+    private val onFrame: () -> Unit,
     private val onError: (Throwable) -> Unit,
 ) {
     private val egl = EglSession(glesVersion)
@@ -101,6 +102,7 @@ internal class LibretroDroidRenderer(
                 if (renderTarget == null || !running) return
                 try {
                     egl.swapRequested = LibretroDroid.step(callbacks)
+                    onFrame()
                     requestFrame()
                 } catch (error: Throwable) {
                     onError(error)

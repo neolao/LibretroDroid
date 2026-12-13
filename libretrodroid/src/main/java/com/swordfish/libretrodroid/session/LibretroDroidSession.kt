@@ -34,6 +34,14 @@ object LibretroDroidSession {
     val errors = errorEvents.asSharedFlow()
     val rumbleEvents = rumble.asSharedFlow()
 
+    private val frameEvents = MutableSharedFlow<Unit>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+
+    /** One event after each core step; a collector sees only the steps made after it subscribed. */
+    val frames = frameEvents.asSharedFlow()
+
     private val callbacks = LibretroDroid.NativeCallbacks { port, weak, strong ->
         rumble.tryEmit(RumbleEvent(port, weak, strong))
     }
@@ -82,7 +90,7 @@ object LibretroDroidSession {
         viewportAlignment = config.viewportAlignment
         errorEvents.resetReplayCache()
 
-        val renderer = LibretroDroidRenderer(config.glesVersion, callbacks, ::fail)
+        val renderer = LibretroDroidRenderer(config.glesVersion, callbacks, ::emitFrame, ::fail)
         renderer.registerEGLContextCallback(object : GLRenderer.EGLContextCallback {
             override fun onEGLContextCreated(eglManager: EGLManager) {
                 LibretroDroidSession.eglManager = eglManager
@@ -209,6 +217,10 @@ object LibretroDroidSession {
 
     private suspend fun <T> execute(action: () -> T): T {
         return activeRenderer!!.execute(action = action)
+    }
+
+    private fun emitFrame() {
+        frameEvents.tryEmit(Unit)
     }
 
     private fun fail(error: Throwable) {
