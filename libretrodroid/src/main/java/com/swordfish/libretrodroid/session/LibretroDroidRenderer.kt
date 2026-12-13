@@ -24,6 +24,7 @@ internal class LibretroDroidRenderer(
     private val callbacks: LibretroDroid.NativeCallbacks,
     private val onFrame: () -> Unit,
     private val onError: (Throwable) -> Unit,
+    private val isUsable: () -> Boolean,
 ) {
     private val egl = EglSession(glesVersion)
     private val renderer = GLRenderer(
@@ -94,7 +95,7 @@ internal class LibretroDroidRenderer(
         renderTarget = renderer.attach(view, object : GLRenderer.RenderCallback {
             override fun onSurfaceCreated(spec: EGLSpec, config: EGLConfig, surface: Surface, width: Int, height: Int): EGLSurface? {
                 return try {
-                    LibretroDroid.onSurfaceChanged(width, height)
+                    if (isUsable()) LibretroDroid.onSurfaceChanged(width, height)
                     super.onSurfaceCreated(spec, config, surface, width, height)
                 } catch (error: Throwable) {
                     onError(error)
@@ -103,7 +104,7 @@ internal class LibretroDroidRenderer(
             }
 
             override fun onDrawFrame(eglManager: EGLManager) {
-                if (renderTarget == null || (!running && !stepOnce)) return
+                if (renderTarget == null || !isUsable() || (!running && !stepOnce)) return
                 stepOnce = false
                 try {
                     egl.swapRequested = LibretroDroid.step(callbacks)
@@ -118,7 +119,9 @@ internal class LibretroDroidRenderer(
             override fun surfaceCreated(holder: SurfaceHolder) = Unit
 
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                send { LibretroDroid.onSurfaceChanged(width, height) }
+                send {
+                    if (isUsable()) LibretroDroid.onSurfaceChanged(width, height)
+                }
             }
 
             override fun surfaceDestroyed(holder: SurfaceHolder) = Unit
@@ -128,12 +131,10 @@ internal class LibretroDroidRenderer(
         renderTarget?.requestRender()
     }
 
-    /**
-     * Runs one core step and a swap while stopped, and returns true once the swap is done; false when no surface is
-     * attached. The wait ends only when the frame is drawn: callers bound it with a timeout.
-     */
+    /** While stopped, runs one core step and a swap; true once drawn, false without a surface. No timeout of its own: callers bound it. */
     suspend fun drawFrame(): Boolean {
         val target = renderTarget ?: return false
+        if (!isUsable()) return false
         val drawn = CompletableDeferred<Boolean>()
         renderer.execute {
             stepOnce = true
@@ -152,6 +153,7 @@ internal class LibretroDroidRenderer(
     }
 
     fun resume() {
+        if (!isUsable()) return
         LibretroDroid.resume()
         running = true
         requestFrame()
@@ -159,6 +161,7 @@ internal class LibretroDroidRenderer(
 
     fun pause() {
         running = false
+        if (!isUsable()) return
         LibretroDroid.pause()
     }
 

@@ -39,7 +39,7 @@ object LibretroDroidSession {
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
 
-    /** One event after each core step; a collector sees only the steps made after it subscribed. */
+    /** An event after core steps; events coalesce when the collector lags, and only steps after subscribing are seen. */
     val frames = frameEvents.asSharedFlow()
 
     private val callbacks = LibretroDroid.NativeCallbacks { port, weak, strong ->
@@ -48,6 +48,7 @@ object LibretroDroidSession {
     @Volatile private var activeRenderer: LibretroDroidRenderer? = null
 
     @Volatile private var failure: Throwable? = null
+    @Volatile private var gameLoaded = false
     private lateinit var eglManager: EGLManager
 
     var audioEnabled: Boolean by Delegates.observable(true) { _, _, value ->
@@ -83,6 +84,7 @@ object LibretroDroidSession {
 
         teardown = CountDownLatch(1)
         failure = null
+        gameLoaded = false
         audioEnabled = true
         frameSpeed = 1
         shader = config.shader
@@ -90,7 +92,7 @@ object LibretroDroidSession {
         viewportAlignment = config.viewportAlignment
         errorEvents.resetReplayCache()
 
-        val renderer = LibretroDroidRenderer(config.glesVersion, callbacks, ::emitFrame, ::fail)
+        val renderer = LibretroDroidRenderer(config.glesVersion, callbacks, ::emitFrame, ::fail, ::isUsable)
         renderer.registerEGLContextCallback(object : GLRenderer.EGLContextCallback {
             override fun onEGLContextCreated(eglManager: EGLManager) {
                 LibretroDroidSession.eglManager = eglManager
@@ -146,6 +148,7 @@ object LibretroDroidSession {
     /** While stopped, runs one core step and a swap; true once drawn, false without a session or a surface. */
     suspend fun drawFrame(): Boolean {
         val renderer = activeRenderer ?: return false
+        if (!isUsable()) return false
         return renderer.drawFrame()
     }
 
@@ -217,12 +220,24 @@ object LibretroDroidSession {
         send { LibretroDroid.onTouchEvent(x, y) }
     }
 
+    private fun isUsable(): Boolean {
+        return gameLoaded && failure == null
+    }
+
+    /** Runs on the emulation thread after the game load, so usability is checked there, not when posting. */
     private fun send(action: () -> Unit) {
-        activeRenderer?.send(action = action)
+        activeRenderer?.send {
+            if (isUsable()) action()
+        }
     }
 
     private suspend fun <T> execute(action: () -> T): T {
-        return activeRenderer!!.execute(action = action)
+        return activeRenderer!!.execute {
+            if (!isUsable()) {
+                throw IllegalStateException("No game loaded")
+            }
+            action()
+        }
     }
 
     private fun emitFrame() {
@@ -273,6 +288,7 @@ object LibretroDroidSession {
         initialSram?.let { LibretroDroid.unserializeSRAM(it) }
 
         LibretroDroid.onContextCreated()
+        gameLoaded = true
 
         initialState?.let { state ->
             activeRenderer?.renderInitialFrame(manager)

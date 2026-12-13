@@ -165,6 +165,7 @@ std::vector<int8_t> LibretroDroid::serializeSRAM() {
 
 void LibretroDroid::onSurfaceChanged(unsigned int width, unsigned int height) {
     LOGD("Performing libretrodroid onSurfaceChanged");
+    if (!video) return;
     video->updateScreenSize(width, height);
 }
 
@@ -451,6 +452,7 @@ void LibretroDroid::destroy() {
 
 void LibretroDroid::resume() {
     LOGD("Performing libretrodroid resume");
+    if (!fpsSync || !audio) return;
 
     input = std::make_unique<Input>();
 
@@ -461,12 +463,14 @@ void LibretroDroid::resume() {
 
 void LibretroDroid::pause() {
     LOGD("Performing libretrodroid pause");
+    if (!audio) return;
     audio->stop();
 
     input = nullptr;
 }
 
 bool LibretroDroid::step() {
+    if (!core || !video) return false;
     frameSubmitted = false;
 
     LOGD("Stepping into retro_run()");
