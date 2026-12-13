@@ -134,13 +134,13 @@ internal class LibretroDroidRenderer(
     /** While stopped, runs one core step and a swap; true once drawn, false without a surface. No timeout of its own: callers bound it. */
     suspend fun drawFrame(): Boolean {
         val target = renderTarget ?: return false
-        if (!isUsable()) return false
-        val drawn = CompletableDeferred<Boolean>()
+        val drawn = CompletableDeferred<Unit>()
         renderer.execute {
             stepOnce = true
-            target.requestRender { drawn.complete(true) }
+            target.requestRender { drawn.complete(Unit) }
         }
-        return drawn.await()
+        drawn.await()
+        return true
     }
 
     @MainThread

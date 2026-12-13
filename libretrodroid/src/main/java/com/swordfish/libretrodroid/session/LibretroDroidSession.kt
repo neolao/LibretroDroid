@@ -2,13 +2,13 @@ package com.swordfish.libretrodroid.session
 
 import android.graphics.Bitmap
 import android.graphics.RectF
+import android.util.Log
 import android.view.SurfaceView
 import androidx.annotation.MainThread
 import androidx.graphics.opengl.GLRenderer
 import androidx.graphics.opengl.egl.EGLManager
 import com.swordfish.libretrodroid.Controller
 import com.swordfish.libretrodroid.DetachedVirtualFile
-import com.swordfish.libretrodroid.KtUtils.awaitUninterruptibly
 import com.swordfish.libretrodroid.KtUtils.runOnUIThread
 import com.swordfish.libretrodroid.LibretroDroid
 import com.swordfish.libretrodroid.RumbleEvent
@@ -21,7 +21,11 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.properties.Delegates
+
+private const val LOG_TAG = "LibretroDroidSession"
+private const val TEARDOWN_TIMEOUT_MS = 5_000L
 
 object LibretroDroidSession {
     private lateinit var config: SessionConfig
@@ -123,7 +127,10 @@ object LibretroDroidSession {
     fun destroy() {
         val currentRenderer = activeRenderer ?: return
         currentRenderer.stop()
-        teardown.awaitUninterruptibly()
+        val tornDown = teardown.await(TEARDOWN_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        if (!tornDown) {
+            Log.e(LOG_TAG, "The engine did not shut down within $TEARDOWN_TIMEOUT_MS ms")
+        }
         activeRenderer = null
     }
 
@@ -232,9 +239,13 @@ object LibretroDroidSession {
     }
 
     private suspend fun <T> execute(action: () -> T): T {
-        return activeRenderer!!.execute {
+        val renderer = activeRenderer
+        if (renderer == null) {
+            throw IllegalStateException("No session is active")
+        }
+        return renderer.execute {
             if (!isUsable()) {
-                throw IllegalStateException("No game loaded")
+                throw IllegalStateException("No game loaded", failure)
             }
             action()
         }
