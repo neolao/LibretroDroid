@@ -29,10 +29,11 @@ internal class LibretroDroidRenderer(
         eglSpecFactory = { egl },
         eglConfigFactory = { egl.chooseConfig(this) },
     )
-    private var renderTarget: GLRenderer.RenderTarget? = null
+    @Volatile private var renderTarget: GLRenderer.RenderTarget? = null
 
     private var running = false
     private var framePending = false
+    private var stepOnce = false
 
     fun registerEGLContextCallback(callback: GLRenderer.EGLContextCallback) {
         renderer.registerEGLContextCallback(callback)
@@ -99,7 +100,8 @@ internal class LibretroDroidRenderer(
             }
 
             override fun onDrawFrame(eglManager: EGLManager) {
-                if (renderTarget == null || !running) return
+                if (renderTarget == null || (!running && !stepOnce)) return
+                stepOnce = false
                 try {
                     egl.swapRequested = LibretroDroid.step(callbacks)
                     onFrame()
@@ -110,6 +112,20 @@ internal class LibretroDroidRenderer(
             }
         })
         renderTarget?.requestRender()
+    }
+
+    /**
+     * Runs one core step and a swap while stopped, and returns true once the swap is done; false when no surface is
+     * attached. The wait ends only when the frame is drawn: callers bound it with a timeout.
+     */
+    suspend fun drawFrame(): Boolean {
+        val target = renderTarget ?: return false
+        val drawn = CompletableDeferred<Boolean>()
+        renderer.execute {
+            stepOnce = true
+            target.requestRender { drawn.complete(true) }
+        }
+        return drawn.await()
     }
 
     @MainThread

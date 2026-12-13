@@ -143,6 +143,12 @@ object LibretroDroidSession {
         send { activeRenderer?.pause() }
     }
 
+    /** While stopped, runs one core step and a swap; true once drawn, false without a session or a surface. */
+    suspend fun drawFrame(): Boolean {
+        val renderer = activeRenderer ?: return false
+        return renderer.drawFrame()
+    }
+
     suspend fun takeScreenshot(maxWidth: Int, maxHeight: Int): Bitmap {
         return execute { ScreenshotTaker.takeScreenshot(eglManager, maxWidth, maxHeight) }
     }
