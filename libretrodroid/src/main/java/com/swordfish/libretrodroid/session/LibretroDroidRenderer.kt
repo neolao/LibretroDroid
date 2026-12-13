@@ -6,6 +6,7 @@ import android.opengl.EGLContext
 import android.opengl.EGLExt
 import android.opengl.EGLSurface
 import android.view.Surface
+import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.annotation.MainThread
 import androidx.graphics.opengl.GLRenderer
@@ -30,6 +31,8 @@ internal class LibretroDroidRenderer(
         eglConfigFactory = { egl.chooseConfig(this) },
     )
     @Volatile private var renderTarget: GLRenderer.RenderTarget? = null
+
+    private var sizeWatch: Pair<SurfaceHolder, SurfaceHolder.Callback>? = null
 
     private var running = false
     private var framePending = false
@@ -111,6 +114,17 @@ internal class LibretroDroidRenderer(
                 }
             }
         })
+        val callback = object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) = Unit
+
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                send { LibretroDroid.onSurfaceChanged(width, height) }
+            }
+
+            override fun surfaceDestroyed(holder: SurfaceHolder) = Unit
+        }
+        sizeWatch = view.holder to callback
+        view.holder.addCallback(callback)
         renderTarget?.requestRender()
     }
 
@@ -130,6 +144,8 @@ internal class LibretroDroidRenderer(
 
     @MainThread
     fun detach() {
+        sizeWatch?.let { (holder, callback) -> holder.removeCallback(callback) }
+        sizeWatch = null
         val oldTarget = renderTarget ?: return
         renderTarget = null
         oldTarget.detach(false)
