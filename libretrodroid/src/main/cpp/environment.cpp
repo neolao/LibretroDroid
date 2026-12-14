@@ -147,6 +147,35 @@ bool Environment::environment_handle_set_controller_info(const struct retro_cont
     return true;
 }
 
+bool Environment::environment_handle_set_input_descriptors(const struct retro_input_descriptor* received) {
+    declaredJoypadButtons.clear();
+
+    for (unsigned i = 0; received[i].description != nullptr; i++) {
+        if (received[i].port == 0 && received[i].device == RETRO_DEVICE_JOYPAD) {
+            declaredJoypadButtons.insert(received[i].id);
+        }
+    }
+
+    return true;
+}
+
+std::set<unsigned> Environment::getDeclaredJoypadButtons() const {
+    return declaredJoypadButtons;
+}
+
+void Environment::startRecordingLoadErrors() {
+    loadErrors.clear();
+    recordingLoadErrors = true;
+}
+
+void Environment::stopRecordingLoadErrors() {
+    recordingLoadErrors = false;
+}
+
+std::vector<std::string> Environment::getLoadErrors() const {
+    return loadErrors;
+}
+
 bool Environment::environment_handle_set_hw_render(struct retro_hw_render_callback* hw_render_callback) {
     useHWAcceleration = true;
     useDepth = hw_render_callback->depth;
@@ -182,6 +211,16 @@ bool Environment::environment_handle_get_microphone_interface(struct retro_micro
 void Environment::callback_retro_log(enum retro_log_level level, const char *fmt, ...) {
     va_list argptr;
     va_start(argptr, fmt);
+
+    Environment& environment = getInstance();
+    if (level == RETRO_LOG_ERROR && environment.recordingLoadErrors) {
+        va_list copy;
+        va_copy(copy, argptr);
+        char buffer[512];
+        vsnprintf(buffer, sizeof(buffer), fmt, copy);
+        va_end(copy);
+        environment.loadErrors.push_back(buffer);
+    }
 
     switch (level) {
 #if VERBOSE_LOGGING
@@ -239,7 +278,7 @@ bool Environment::handle_callback_environment(unsigned cmd, void *data) {
 
         case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
             LOGD("Called SET_INPUT_DESCRIPTORS");
-            return false;
+            return environment_handle_set_input_descriptors(static_cast<const struct retro_input_descriptor*>(data));
 
         case RETRO_ENVIRONMENT_GET_VARIABLE:
             LOGD("Called RETRO_ENVIRONMENT_GET_VARIABLE");

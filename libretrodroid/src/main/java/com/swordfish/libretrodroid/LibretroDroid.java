@@ -150,5 +150,7 @@ public class LibretroDroid {
     public static native void refreshAspectRatio();
 
     public static native Controller[][] getControllers();
+    public static native int[] getDeclaredButtons();
+    public static native String[] getLoadErrors();
     public static native void setControllerType(int port, int type);
 }

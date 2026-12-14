@@ -102,6 +102,8 @@ public:
     void onTouchEvent(float xAxis, float yAxis);
 
     std::vector<std::vector<struct Controller>> getControllers();
+    std::vector<int> getDeclaredButtons();
+    std::vector<std::string> getLoadErrors();
     void setControllerType(unsigned int port, unsigned int type);
 
     void onContextCreated();
@@ -137,6 +139,8 @@ public:
     uintptr_t handleGetCurrentFrameBuffer();
 
 private:
+    bool loadGame(const struct retro_game_info* gameInfo);
+
     enum class InitializationStage { New, CoreInitialized, GameLoaded, GraphicsInitialized };
 
     void updateAudioSampleRateMultiplier();

@@ -191,6 +191,14 @@ object LibretroDroidSession {
         return execute { LibretroDroid.getControllers() }
     }
 
+    suspend fun getDeclaredButtons(): IntArray {
+        return execute { LibretroDroid.getDeclaredButtons() }
+    }
+
+    suspend fun getLoadErrors(): Array<String> {
+        return execute { LibretroDroid.getLoadErrors() }
+    }
+
     suspend fun setControllerType(port: Int, type: Int) {
         execute { LibretroDroid.setControllerType(port, type) }
     }

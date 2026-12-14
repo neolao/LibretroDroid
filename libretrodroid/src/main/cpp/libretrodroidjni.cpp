@@ -159,6 +159,33 @@ JNIEXPORT jobjectArray JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_ge
     return result;
 }
 
+JNIEXPORT jintArray JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_getDeclaredButtons(
+    JNIEnv* env,
+    jclass obj
+) {
+    auto buttons = Environment::getInstance().getDeclaredJoypadButtons();
+    jintArray result = env->NewIntArray(buttons.size());
+    jsize index = 0;
+    for (unsigned button : buttons) {
+        jint value = (jint) button;
+        env->SetIntArrayRegion(result, index, 1, &value);
+        index++;
+    }
+    return result;
+}
+
+JNIEXPORT jobjectArray JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_getLoadErrors(
+    JNIEnv* env,
+    jclass obj
+) {
+    auto errors = Environment::getInstance().getLoadErrors();
+    jobjectArray result = env->NewObjectArray(errors.size(), env->FindClass("java/lang/String"), nullptr);
+    for (int i = 0; i < errors.size(); i++) {
+        env->SetObjectArrayElement(result, i, env->NewStringUTF(errors[i].data()));
+    }
+    return result;
+}
+
 JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setControllerType(
     JNIEnv* env,
     jclass obj,

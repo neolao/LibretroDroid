@@ -27,6 +27,8 @@
 #include <EGL/egl.h>
 #include <unordered_map>
 #include <array>
+#include <set>
+#include <cstdarg>
 
 #include "../../libretro-common/include/libretro.h"
 #include "log.h"
@@ -54,6 +56,9 @@ public:
 
     void setEnableVirtualFileSystem(bool value);
     void setEnableMicrophone(bool value);
+
+    void startRecordingLoadErrors();
+    void stopRecordingLoadErrors();
 
 private:
     Environment() {}
@@ -108,10 +113,13 @@ public:
     const std::vector<struct Variable> getVariables() const;
 
     const std::vector<std::vector<struct Controller>> &getControllers() const;
+    std::set<unsigned> getDeclaredJoypadButtons() const;
+    std::vector<std::string> getLoadErrors() const;
 
 private:
     bool environment_handle_set_variables(const struct retro_variable* received);
     bool environment_handle_get_variable(struct retro_variable* requested);
+    bool environment_handle_set_input_descriptors(const struct retro_input_descriptor* received);
     bool environment_handle_set_controller_info(const struct retro_controller_info* received);
     bool environment_handle_set_hw_render(struct retro_hw_render_callback* hw_render_callback);
     bool environment_handle_get_vfs_interface(struct retro_vfs_interface_info* vfs_interface_info);
@@ -150,6 +158,12 @@ private:
     bool dirtyVariables = false;
 
     std::vector<std::vector<struct Controller>> controllers;
+
+    // Port 0 joypad button ids of the latest SET_INPUT_DESCRIPTORS call.
+    std::set<unsigned> declaredJoypadButtons;
+
+    bool recordingLoadErrors = false;
+    std::vector<std::string> loadErrors;
 };
 
 struct Variable {

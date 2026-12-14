@@ -126,6 +126,15 @@ std::vector<Variable> LibretroDroid::getVariables() {
     return Environment::getInstance().getVariables();
 }
 
+std::vector<int> LibretroDroid::getDeclaredButtons() {
+    auto buttons = Environment::getInstance().getDeclaredJoypadButtons();
+    return std::vector<int>(buttons.begin(), buttons.end());
+}
+
+std::vector<std::string> LibretroDroid::getLoadErrors() {
+    return Environment::getInstance().getLoadErrors();
+}
+
 std::vector<std::vector<struct Controller>> LibretroDroid::getControllers() {
     return Environment::getInstance().getControllers();
 }
@@ -306,6 +315,13 @@ void LibretroDroid::initializeCore(const std::string& soFilePath, const std::vec
     initializationStage = InitializationStage::CoreInitialized;
 }
 
+bool LibretroDroid::loadGame(const struct retro_game_info* gameInfo) {
+    Environment::getInstance().startRecordingLoadErrors();
+    bool result = core->retro_load_game(gameInfo);
+    Environment::getInstance().stopRecordingLoadErrors();
+    return result;
+}
+
 void LibretroDroid::loadGameFromPath(const std::string& gamePath) {
     LOGD("Performing libretrodroid loadGameFromPath");
     struct retro_system_info system_info {};
@@ -324,7 +340,7 @@ void LibretroDroid::loadGameFromPath(const std::string& gamePath) {
         game_info.size = file.size;
     }
 
-    bool result = core->retro_load_game(&game_info);
+    bool result = loadGame(&game_info);
     if (!result) {
         LOGE("Cannot load game. Leaving.");
         throw std::runtime_error("Cannot load game");
@@ -352,7 +368,7 @@ void LibretroDroid::loadGameFromBytes(const int8_t *data, size_t size) {
         game_info.size = size;
     }
 
-    bool result = core->retro_load_game(&game_info);
+    bool result = loadGame(&game_info);
     if (!result) {
         LOGE("Cannot load game. Leaving.");
         throw std::runtime_error("Cannot load game");
@@ -394,7 +410,7 @@ void LibretroDroid::loadGameFromVirtualFiles(std::vector<VFSFile> virtualFiles) 
         game_info.size = file.size;
     }
 
-    bool result = core->retro_load_game(&game_info);
+    bool result = loadGame(&game_info);
     if (!result) {
         LOGE("Cannot load game. Leaving.");
         throw std::runtime_error("Cannot load game");
