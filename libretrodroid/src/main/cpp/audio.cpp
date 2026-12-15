@@ -19,6 +19,7 @@
 
 #include "audio.h"
 #include <cmath>
+#include <cstring>
 #include <memory>
 
 namespace libretrodroid {
@@ -29,13 +30,28 @@ Audio::Audio(int32_t sampleRate, double refreshRate, bool preferLowLatencyAudio)
     contentRefreshRate = refreshRate;
     inputSampleRate = sampleRate;
     audioLatencySettings = findBestLatencySettings(preferLowLatencyAudio);
-    initializeStream();
+    audioBufferSize = computeAudioBufferSize();
+    fifoBuffer = std::make_unique<oboe::FifoBuffer>(2, audioBufferSize);
+    temporaryAudioBuffer = std::unique_ptr<int16_t[]>(new int16_t[audioBufferSize]);
+    std::lock_guard<std::mutex> lock(streamLock);
+    available = initializeStream();
 }
 
+// Closing the streams here stops their callbacks before the members they use are destroyed.
+Audio::~Audio() {
+    std::lock_guard<std::mutex> lock(streamLock);
+    closing = true;
+    available = false;
+    if (stream != nullptr) {
+        stream->close();
+    }
+    latencyTuner = nullptr;
+    stream = nullptr;
+}
+
+// The caller holds streamLock.
 bool Audio::initializeStream() {
     LOGI("Using low latency stream: %d", audioLatencySettings->useLowLatencyStream);
-
-    int32_t audioBufferSize = computeAudioBufferSize();
 
     oboe::AudioStreamBuilder builder;
     builder.setChannelCount(2);
@@ -50,11 +66,9 @@ bool Audio::initializeStream() {
         builder.setFramesPerCallback(audioBufferSize / 10);
     }
 
-    oboe::Result result = builder.openManagedStream(stream);
+    oboe::Result result = builder.openStream(stream);
     if (result == oboe::Result::OK) {
         baseConversionFactor = (double) inputSampleRate / stream->getSampleRate();
-        fifoBuffer = std::make_unique<oboe::FifoBuffer>(2, audioBufferSize);
-        temporaryAudioBuffer = std::unique_ptr<int16_t[]>(new int16_t[audioBufferSize]);
         latencyTuner = std::make_unique<oboe::LatencyTuner>(*stream);
         return true;
     } else {
@@ -86,18 +100,78 @@ double Audio::computeMaximumLatency() const {
 }
 
 void Audio::start() {
+    std::lock_guard<std::mutex> lock(streamLock);
     startRequested = true;
-    if (stream != nullptr)
-        stream->requestStart();
+    available = startStream();
+}
+
+// The caller holds streamLock. A stream stopped in the background gets no error callback when its
+// device goes away, so it is checked here and reopened when it cannot start.
+bool Audio::startStream() {
+    if (!isStreamUsable() && !reopenStream())
+        return false;
+
+    oboe::Result result = stream->requestStart();
+    if (result == oboe::Result::OK)
+        return true;
+
+    LOGE("Failed to start stream. Error: %s", oboe::convertToText(result));
+    if (!reopenStream())
+        return false;
+
+    result = stream->requestStart();
+    if (result != oboe::Result::OK) {
+        LOGE("Failed to start reopened stream. Error: %s", oboe::convertToText(result));
+        return false;
+    }
+    return true;
+}
+
+bool Audio::isStreamUsable() const {
+    if (stream == nullptr)
+        return false;
+
+    oboe::StreamState state = stream->getState();
+    return state != oboe::StreamState::Disconnected
+        && state != oboe::StreamState::Closing
+        && state != oboe::StreamState::Closed;
+}
+
+bool Audio::reopenStream() {
+    retireStream();
+    return initializeStream();
+}
+
+// The caller holds streamLock.
+void Audio::retireStream() {
+    latencyTuner = nullptr;
+    if (stream == nullptr)
+        return;
+
+    stream->close();
+    retiredStreams.push_back(std::move(stream));
+    stream = nullptr;
 }
 
 void Audio::stop() {
+    std::lock_guard<std::mutex> lock(streamLock);
     startRequested = false;
-    if (stream != nullptr)
-        stream->requestStop();
+    if (stream == nullptr)
+        return;
+
+    oboe::Result result = stream->requestStop();
+    if (result != oboe::Result::OK) {
+        LOGE("Failed to stop stream. Error: %s", oboe::convertToText(result));
+    }
+}
+
+bool Audio::isAvailable() const {
+    return available;
 }
 
 void Audio::write(const int16_t *data, size_t frames) {
+    // No lock: the FIFO is built once and outlives every stream, the emulation thread is its only writer
+    // and the audio callback its only reader.
     fifoBuffer->write(data, frames * 2);
 }
 
@@ -106,6 +180,14 @@ void Audio::setPlaybackSpeed(const double newPlaybackSpeed) {
 }
 
 oboe::DataCallbackResult Audio::onAudioReady(oboe::AudioStream *oboeStream, void *audioData, int32_t numFrames) {
+    // Real-time thread: never wait for the lock. Only start, stop and a reopening hold it (write does not),
+    // and while they do the callback plays silence.
+    std::unique_lock<std::mutex> lock(streamLock, std::try_to_lock);
+    if (!lock.owns_lock() || latencyTuner == nullptr) {
+        memset(audioData, 0, numFrames * 2 * sizeof(int16_t));
+        return oboe::DataCallbackResult::Continue;
+    }
+
     double dynamicBufferFactor = computeDynamicBufferConversionFactor(0.001 * numFrames);
     double finalConversionFactor = baseConversionFactor * dynamicBufferFactor * playbackSpeed;
 
@@ -159,12 +241,19 @@ void Audio::onErrorAfterClose(oboe::AudioStream* oldStream, oboe::Result result)
     AudioStreamErrorCallback::onErrorAfterClose(oldStream, result);
     LOGI("Stream error in oboe::onErrorAfterClose %s", oboe::convertToText(result));
 
-    if (result != oboe::Result::ErrorDisconnected)
+    std::lock_guard<std::mutex> lock(streamLock);
+    if (closing) {
         return;
+    }
+    if (oldStream != stream.get()) {
+        LOGI("Stream already replaced, nothing to reopen");
+        return;
+    }
 
-    initializeStream();
-    if (startRequested) {
-        start();
+    retireStream();
+    available = initializeStream();
+    if (available && startRequested) {
+        available = startStream();
     }
 }
 

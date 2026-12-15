@@ -19,6 +19,10 @@
 #define LIBRETRODROID_AUDIO_H
 
 #include <array>
+#include <atomic>
+#include <memory>
+#include <mutex>
+#include <vector>
 #include <unistd.h>
 #include <oboe/Oboe.h>
 #include <oboe/FifoBuffer.h>
@@ -39,10 +43,11 @@ private:
 
 public:
     Audio(int32_t sampleRate, double refreshRate, bool preferLowLatencyAudio);
-    ~Audio() override = default;
+    ~Audio() override;
 
     void start();
     void stop();
+    bool isAvailable() const;
 
     oboe::DataCallbackResult onAudioReady(
         oboe::AudioStream *oboeStream,
@@ -61,6 +66,10 @@ private:
     double computeDynamicBufferConversionFactor(double dt);
     int32_t computeAudioBufferSize();
     bool initializeStream();
+    bool startStream();
+    bool isStreamUsable() const;
+    bool reopenStream();
+    void retireStream();
     std::unique_ptr<Audio::AudioLatencySettings> findBestLatencySettings(bool preferLowLatencyAudio);
     double computeMaximumLatency() const;
 
@@ -74,11 +83,20 @@ private:
     std::unique_ptr<oboe::FifoBuffer> fifoBuffer = nullptr;
     std::unique_ptr<int16_t[]> temporaryAudioBuffer = nullptr;
 
-    oboe::ManagedStream stream = nullptr;
+    std::shared_ptr<oboe::AudioStream> stream = nullptr;
     std::unique_ptr<oboe::LatencyTuner> latencyTuner = nullptr;
+    // Closed streams that were replaced. Kept until destruction: the Oboe error thread may still be running
+    // inside such a stream's callback, so freeing it earlier could free the code that is executing.
+    std::vector<std::shared_ptr<oboe::AudioStream>> retiredStreams;
+    bool closing = false;
 
-    bool startRequested = false;
+    // Guards the stream, its latency tuner and the conversion factor: start, stop and the Oboe error thread
+    // (reopening) take it. The FIFO and the temporary buffer do not depend on the stream and need no lock.
+    std::mutex streamLock;
+    std::atomic<bool> startRequested { false };
+    std::atomic<bool> available { false };
     int32_t inputSampleRate;
+    int32_t audioBufferSize = 0;
     double contentRefreshRate = 60.0;
 
     double baseConversionFactor = 1.0;

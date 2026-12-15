@@ -186,6 +186,13 @@ JNIEXPORT jobjectArray JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_ge
     return result;
 }
 
+JNIEXPORT jboolean JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_isAudioAvailable(
+    JNIEnv* env,
+    jclass obj
+) {
+    return LibretroDroid::getInstance().isAudioAvailable();
+}
+
 JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setControllerType(
     JNIEnv* env,
     jclass obj,

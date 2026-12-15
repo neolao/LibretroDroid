@@ -104,6 +104,7 @@ public:
     std::vector<std::vector<struct Controller>> getControllers();
     std::vector<int> getDeclaredButtons();
     std::vector<std::string> getLoadErrors();
+    bool isAudioAvailable();
     void setControllerType(unsigned int port, unsigned int type);
 
     void onContextCreated();

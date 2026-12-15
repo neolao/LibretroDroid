@@ -199,6 +199,10 @@ object LibretroDroidSession {
         return execute { LibretroDroid.getLoadErrors() }
     }
 
+    suspend fun isAudioAvailable(): Boolean {
+        return execute { LibretroDroid.isAudioAvailable() }
+    }
+
     suspend fun setControllerType(port: Int, type: Int) {
         execute { LibretroDroid.setControllerType(port, type) }
     }

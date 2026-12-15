@@ -135,6 +135,10 @@ std::vector<std::string> LibretroDroid::getLoadErrors() {
     return Environment::getInstance().getLoadErrors();
 }
 
+bool LibretroDroid::isAudioAvailable() {
+    return audio && audio->isAvailable();
+}
+
 std::vector<std::vector<struct Controller>> LibretroDroid::getControllers() {
     return Environment::getInstance().getControllers();
 }
