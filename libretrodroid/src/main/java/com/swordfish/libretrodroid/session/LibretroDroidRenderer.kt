@@ -7,6 +7,7 @@ import android.opengl.EGLExt
 import android.opengl.EGLSurface
 import android.view.Surface
 import android.view.SurfaceHolder
+import android.util.Log
 import android.view.SurfaceView
 import androidx.annotation.MainThread
 import androidx.graphics.opengl.GLRenderer
@@ -34,6 +35,21 @@ internal class LibretroDroidRenderer(
     @Volatile private var renderTarget: GLRenderer.RenderTarget? = null
 
     private var sizeWatch: Pair<SurfaceHolder, SurfaceHolder.Callback>? = null
+
+    // GL thread only.
+    private var eglManager: EGLManager? = null
+
+    init {
+        renderer.registerEGLContextCallback(object : GLRenderer.EGLContextCallback {
+            override fun onEGLContextCreated(eglManager: EGLManager) {
+                this@LibretroDroidRenderer.eglManager = eglManager
+            }
+
+            override fun onEGLContextDestroyed(eglManager: EGLManager) {
+                this@LibretroDroidRenderer.eglManager = null
+            }
+        })
+    }
 
     private var running = false
     private var framePending = false
@@ -96,7 +112,14 @@ internal class LibretroDroidRenderer(
             override fun onSurfaceCreated(spec: EGLSpec, config: EGLConfig, surface: Surface, width: Int, height: Int): EGLSurface? {
                 return try {
                     if (isUsable()) LibretroDroid.onSurfaceChanged(width, height)
-                    super.onSurfaceCreated(spec, config, surface, width, height)
+                    releaseWindowSurface()
+                    val created = super.onSurfaceCreated(spec, config, surface, width, height)
+                    if (created == null || created == EGL14.EGL_NO_SURFACE) {
+                        Log.w(TAG, "No window surface (EGL error ${EGL14.eglGetError()}), trying again at the next frame")
+                        null
+                    } else {
+                        created
+                    }
                 } catch (error: Throwable) {
                     onError(error)
                     null
@@ -171,6 +194,17 @@ internal class LibretroDroidRenderer(
         renderer.stop(false)
     }
 
+    // A surface change destroys the old window surface while it is current: destruction is deferred, its window stays
+    // connected and many drivers refuse a new surface on it, so the core drew into the pbuffer and the picture froze.
+    private fun releaseWindowSurface() {
+        val manager = eglManager ?: return
+        try {
+            manager.makeCurrent(manager.defaultSurface)
+        } catch (error: Throwable) {
+            Log.w(TAG, "Cannot release the window surface", error)
+        }
+    }
+
     private fun requestFrame() {
         if (!running || framePending) return
         framePending = true
@@ -178,6 +212,10 @@ internal class LibretroDroidRenderer(
             framePending = false
             if (running) renderTarget?.requestRender()
         }
+    }
+
+    private companion object {
+        const val TAG = "LibretroDroidRenderer"
     }
 
     internal class EglSession(private val glesVersion: SessionConfig.GlesVersion) : EGLSpec by EGLSpec.V14 {
