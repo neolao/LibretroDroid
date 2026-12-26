@@ -230,6 +230,34 @@ JNIEXPORT jbyteArray JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_seri
     return result;
 }
 
+JNIEXPORT jboolean JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_unserializeStateWithTrailingZeros(
+    JNIEnv* env,
+    jclass obj,
+    jbyteArray state
+) {
+    jboolean isCopy = JNI_FALSE;
+    jbyte* data = env->GetByteArrayElements(state, &isCopy);
+    jsize size = env->GetArrayLength(state);
+
+    bool result = LibretroDroid::getInstance().unserializeStateWithTrailingZeros(data, size);
+    env->ReleaseByteArrayElements(state, data, JNI_ABORT);
+
+    return result ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jbyteArray JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_serializeStateWithoutTrailingZeros(
+    JNIEnv* env,
+    jclass obj
+) {
+    auto data = LibretroDroid::getInstance().serializeStateWithoutTrailingZeros();
+    auto size = static_cast<jsize>(data.size());
+
+    jbyteArray result = env->NewByteArray(size);
+    env->SetByteArrayRegion(result, 0, size, data.data());
+
+    return result;
+}
+
 JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setCheat(
     JNIEnv* env,
     jclass obj,

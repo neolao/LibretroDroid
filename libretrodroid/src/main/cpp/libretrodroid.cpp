@@ -151,6 +151,18 @@ bool LibretroDroid::unserializeState(int8_t *data, size_t size) {
     return core->retro_unserialize(data, size);
 }
 
+// Gives the core back the zeros that serializeStateWithoutTrailingZeros left out.
+bool LibretroDroid::unserializeStateWithTrailingZeros(int8_t *data, size_t size) {
+    size_t fullSize = core->retro_serialize_size();
+    if (size >= fullSize) {
+        return core->retro_unserialize(data, size);
+    }
+
+    std::vector<int8_t> full(fullSize);
+    memcpy(full.data(), data, size);
+    return core->retro_unserialize(full.data(), full.size());
+}
+
 bool LibretroDroid::unserializeSRAM(int8_t* data, size_t size) {
     size_t sramSize = core->retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);
     void *sramState = core->retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
@@ -625,6 +637,17 @@ std::vector<int8_t> LibretroDroid::serializeState() {
     std::vector<int8_t> data(size);
     auto result = core->retro_serialize(data.data(), data.size());
     if (!result) return { };
+    return data;
+}
+
+// A core may size its state with unused room at the end (Dolphin adds 64 MiB), which is zeros.
+std::vector<int8_t> LibretroDroid::serializeStateWithoutTrailingZeros() {
+    auto data = serializeState();
+    size_t end = data.size();
+    while (end > 0 && data[end - 1] == 0) {
+        end--;
+    }
+    data.resize(end);
     return data;
 }
 

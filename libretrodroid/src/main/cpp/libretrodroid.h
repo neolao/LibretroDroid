@@ -89,7 +89,9 @@ public:
     void loadGameFromVirtualFiles(std::vector<VFSFile> virtualFiles);
 
     std::vector<int8_t> serializeState();
+    std::vector<int8_t> serializeStateWithoutTrailingZeros();
     bool unserializeState(int8_t *data, size_t size);
+    bool unserializeStateWithTrailingZeros(int8_t *data, size_t size);
 
     std::vector<int8_t> serializeSRAM();
     bool unserializeSRAM(int8_t *data, size_t size);

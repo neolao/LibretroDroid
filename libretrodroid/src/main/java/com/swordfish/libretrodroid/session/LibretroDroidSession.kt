@@ -171,6 +171,14 @@ object LibretroDroidSession {
         return execute { LibretroDroid.unserializeState(data) }
     }
 
+    suspend fun serializeStateWithoutTrailingZeros(): ByteArray {
+        return execute { LibretroDroid.serializeStateWithoutTrailingZeros() }
+    }
+
+    suspend fun unserializeStateWithTrailingZeros(data: ByteArray): Boolean {
+        return execute { LibretroDroid.unserializeStateWithTrailingZeros(data) }
+    }
+
     suspend fun serializeSRAM(): ByteArray {
         return execute { LibretroDroid.serializeSRAM() }
     }

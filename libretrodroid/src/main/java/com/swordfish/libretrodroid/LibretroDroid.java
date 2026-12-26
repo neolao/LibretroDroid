@@ -129,6 +129,12 @@ public class LibretroDroid {
     public static native byte[] serializeState();
     public static native boolean unserializeState(byte[] state);
 
+    /** The state without the zeros that end it; empty when the core could not serialize. */
+    public static native byte[] serializeStateWithoutTrailingZeros();
+
+    /** Restores a state that [serializeStateWithoutTrailingZeros] cut, or a whole one. */
+    public static native boolean unserializeStateWithTrailingZeros(byte[] state);
+
     public static native void setCheat(int index, boolean enable, String code);
     public static native void resetCheat();
 
