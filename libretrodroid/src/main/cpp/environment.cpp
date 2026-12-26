@@ -343,6 +343,23 @@ bool Environment::handle_callback_environment(unsigned cmd, void *data) {
             return true;
         }
 
+        // Dolphin offers this one alone, without asking for its version. Only the calls of the older interface are used.
+        case RETRO_ENVIRONMENT_SET_DISK_CONTROL_EXT_INTERFACE: {
+            LOGD("Called RETRO_ENVIRONMENT_SET_DISK_CONTROL_EXT_INTERFACE");
+            auto extended = static_cast<struct retro_disk_control_ext_callback*>(data);
+            basic_disk_control = {
+                extended->set_eject_state,
+                extended->get_eject_state,
+                extended->get_image_index,
+                extended->set_image_index,
+                extended->get_num_images,
+                extended->replace_image_index,
+                extended->add_image_index,
+            };
+            retro_disk_control_callback = &basic_disk_control;
+            return true;
+        }
+
         case RETRO_ENVIRONMENT_GET_PERF_INTERFACE:
             LOGD("Called RETRO_ENVIRONMENT_GET_PERF_INTERFACE");
             return false;

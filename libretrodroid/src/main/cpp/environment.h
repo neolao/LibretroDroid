@@ -129,6 +129,7 @@ private:
     retro_hw_context_reset_t hw_context_reset = nullptr;
     retro_hw_context_reset_t hw_context_destroy = nullptr;
     struct retro_disk_control_callback *retro_disk_control_callback = nullptr;
+    struct retro_disk_control_callback basic_disk_control = {};
 
     std::string savesDirectory;
     std::string systemDirectory;
